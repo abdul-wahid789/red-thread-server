@@ -1,13 +1,73 @@
-import { ObjectId } from "mongodb";
+import { ObjectId, type Filter } from "mongodb";
 import { getDb } from "../../config/db.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { AuthenticatedUser } from "../../shared/middleware/auth.ts";
 import type {
   CreateDonationRequestInput,
   DonationRequestDocument,
+  DonationStatus,
 } from "./donation-requests.types.ts";
 
 const COLLECTION = "donation_requests";
+
+export interface PaginatedDonationRequests {
+  items: DonationRequestDocument[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export async function getMyDonationRequests(
+  user: AuthenticatedUser,
+  options: { status?: DonationStatus; page: number; limit: number }
+): Promise<PaginatedDonationRequests> {
+  const db = getDb();
+  const collection = db.collection<DonationRequestDocument>(COLLECTION);
+
+  const filter: Filter<DonationRequestDocument> = { requesterId: user.id };
+  if (options.status) {
+    filter.status = options.status;
+  }
+
+  const skip = (options.page - 1) * options.limit;
+
+  const [items, total] = await Promise.all([
+    collection
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(options.limit)
+      .toArray(),
+    collection.countDocuments(filter),
+  ]);
+
+  return {
+    items,
+    total,
+    page: options.page,
+    limit: options.limit,
+    totalPages: Math.max(1, Math.ceil(total / options.limit)),
+  };
+}
+
+export async function getDonationRequestById(
+  id: string
+): Promise<DonationRequestDocument> {
+  if (!ObjectId.isValid(id)) {
+    throw new AppError(400, "Invalid donation request ID.");
+  }
+
+  const db = getDb();
+  const collection = db.collection<DonationRequestDocument>(COLLECTION);
+  const doc = await collection.findOne({ _id: new ObjectId(id) });
+
+  if (!doc) {
+    throw new AppError(404, "Donation request not found.");
+  }
+
+  return doc;
+}
 
 export async function createDonationRequest(
   input: CreateDonationRequestInput,

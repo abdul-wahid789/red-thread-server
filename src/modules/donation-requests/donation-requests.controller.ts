@@ -3,9 +3,70 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import {
   createDonationRequest,
   deleteDonationRequest,
+  getDonationRequestById,
+  getMyDonationRequests,
   updateDonationRequestStatus,
 } from "./donation-requests.service.ts";
+import type { DonationStatus } from "./donation-requests.types.ts";
 import { validateCreateDonationRequest } from "./donation-requests.validation.ts";
+
+const VALID_STATUSES: DonationStatus[] = [
+  "pending",
+  "inprogress",
+  "done",
+  "canceled",
+];
+
+export async function getMyDonationRequestsController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new AppError(401, "Unauthorized.");
+    }
+
+    const rawStatus =
+      typeof req.query.status === "string" ? req.query.status.trim() : "";
+    const status =
+      rawStatus && VALID_STATUSES.includes(rawStatus as DonationStatus)
+        ? (rawStatus as DonationStatus)
+        : undefined;
+
+    if (rawStatus && !status) {
+      throw new AppError(400, "Invalid donation status filter.");
+    }
+
+    const page = Math.max(1, Number(req.query.page ?? 1) || 1);
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 10) || 10));
+
+    const data = await getMyDonationRequests(req.user, { status, page, limit });
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getDonationRequestByIdController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const id = String(req.params.id ?? "");
+    const doc = await getDonationRequestById(id);
+    res.status(200).json({
+      success: true,
+      data: doc,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
 
 export async function createDonationRequestController(
   req: Request,
