@@ -1,30 +1,16 @@
-import "dotenv/config";
-import cors from "cors";
-import express, { type Express, type Request, type Response } from "express";
-
-import { verifyJwt } from "./middleware/verifyJwt.ts";
+import app from "./app.ts";
+import { connectDB } from "./config/db.ts";
 
 const PORT = Number(process.env.PORT ?? 5000);
-const allowedOrigins = (
-  process.env.CORS_ORIGINS ?? "http://localhost:3000"
-)
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
 
-const app: Express = express();
+async function startServer() {
+  await connectDB();
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
 
-app.use(cors({ origin: allowedOrigins }));
-app.use(express.json());
-
-app.get("/", (_req: Request, res: Response) => {
-  res.send("Hello World!");
-});
-
-app.get("/api/ping", verifyJwt, (req: Request, res: Response) => {
-  res.json({ ok: true, user: req.user });
-});
-
-app.listen(PORT, () => {
-  console.log("Server running on port", PORT);
+startServer().catch((err) => {
+  console.error("Failed to start server:", err);
+  process.exit(1);
 });

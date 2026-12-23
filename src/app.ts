@@ -1,0 +1,37 @@
+import "dotenv/config";
+import cors from "cors";
+import express, { type Express, type Request, type Response } from "express";
+import donationRequestsRouter from "./modules/donation-requests/donation-requests.routes.ts";
+import {
+  errorHandler,
+  notFoundHandler,
+} from "./shared/middleware/errorHandler.ts";
+
+const allowedOrigins = (
+  process.env.CLIENT_URL ?? "http://localhost:3000"
+)
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const app: Express = express();
+
+app.use(
+  cors({
+    origin: allowedOrigins,
+    credentials: true,
+  })
+);
+
+app.use(express.json());
+
+app.get("/", (_req: Request, res: Response) => {
+  res.json({ ok: true, service: "red-thread-server" });
+});
+
+app.use("/api/v1/donation-requests", donationRequestsRouter);
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+export default app;
