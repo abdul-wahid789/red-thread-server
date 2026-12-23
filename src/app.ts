@@ -3,6 +3,7 @@ import cors from "cors";
 import express, { type Express, type Request, type Response } from "express";
 import dashboardRouter from "./modules/dashboard/dashboard.routes.ts";
 import donationRequestsRouter from "./modules/donation-requests/donation-requests.routes.ts";
+import donorsRouter from "./modules/donors/donors.routes.ts";
 import fundingRouter from "./modules/funding/funding.routes.ts";
 import usersRouter from "./modules/users/users.routes.ts";
 import {
@@ -34,6 +35,7 @@ app.get("/", (_req: Request, res: Response) => {
 
 app.use("/api/v1/dashboard", dashboardRouter);
 app.use("/api/v1/donation-requests", donationRequestsRouter);
+app.use("/api/v1/donors", donorsRouter);
 app.use("/api/v1/funding", fundingRouter);
 app.use("/api/v1/users", usersRouter);
 
