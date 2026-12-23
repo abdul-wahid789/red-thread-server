@@ -7,10 +7,15 @@ import {
   getAllDonationRequests,
   getDonationRequestById,
   getMyDonationRequests,
+  getPublicPendingRequests,
   updateDonationRequest,
   updateDonationRequestStatus,
 } from "./donation-requests.service.ts";
-import type { DonationStatus } from "./donation-requests.types.ts";
+import {
+  BLOOD_GROUPS,
+  type BloodGroup,
+  type DonationStatus,
+} from "./donation-requests.types.ts";
 import { validateCreateDonationRequest } from "./donation-requests.validation.ts";
 
 const VALID_STATUSES: DonationStatus[] = [
@@ -19,6 +24,38 @@ const VALID_STATUSES: DonationStatus[] = [
   "done",
   "canceled",
 ];
+
+export async function getPublicPendingRequestsController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const rawGroup =
+      typeof req.query.bloodGroup === "string"
+        ? req.query.bloodGroup.trim()
+        : "";
+    const bloodGroup =
+      rawGroup && BLOOD_GROUPS.includes(rawGroup as BloodGroup)
+        ? rawGroup
+        : undefined;
+
+    if (rawGroup && !bloodGroup) {
+      throw new AppError(400, "Invalid blood group filter.");
+    }
+
+    const page = Math.max(1, Number(req.query.page ?? 1) || 1);
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 9) || 9));
+
+    const data = await getPublicPendingRequests({ bloodGroup, page, limit });
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
 
 export async function getAllDonationRequestsController(
   req: Request,

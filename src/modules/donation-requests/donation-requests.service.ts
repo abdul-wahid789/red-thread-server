@@ -51,6 +51,82 @@ export async function getMyDonationRequests(
   };
 }
 
+export interface PublicPendingRequestsResult {
+  items: {
+    _id: string;
+    recipientName: string;
+    recipientDistrict: string;
+    recipientUpazila: string;
+    hospitalName: string;
+    bloodGroup: string;
+    donationDate: string;
+    donationTime: string;
+    status: DonationStatus;
+  }[];
+  total: number;
+  activeDistricts: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export async function getPublicPendingRequests(options: {
+  bloodGroup?: string;
+  page: number;
+  limit: number;
+}): Promise<PublicPendingRequestsResult> {
+  const db = getDb();
+  const collection = db.collection<DonationRequestDocument>(COLLECTION);
+
+  const filter: Filter<DonationRequestDocument> = { status: "pending" };
+  if (options.bloodGroup) {
+    filter.bloodGroup = options.bloodGroup as DonationRequestDocument["bloodGroup"];
+  }
+
+  const skip = (options.page - 1) * options.limit;
+
+  const [docs, total, distinctDistricts] = await Promise.all([
+    collection
+      .find(filter, {
+        projection: {
+          recipientName: 1,
+          recipientDistrict: 1,
+          recipientUpazila: 1,
+          hospitalName: 1,
+          bloodGroup: 1,
+          donationDate: 1,
+          donationTime: 1,
+          status: 1,
+        },
+      })
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(options.limit)
+      .toArray(),
+    collection.countDocuments(filter),
+    collection.distinct("recipientDistrict", { status: "pending" }),
+  ]);
+
+  return {
+    items: docs.map((doc) => ({
+      _id: String(doc._id),
+      recipientName: doc.recipientName,
+      recipientDistrict: doc.recipientDistrict,
+      recipientUpazila: doc.recipientUpazila,
+      hospitalName: doc.hospitalName,
+      bloodGroup: doc.bloodGroup,
+      donationDate: doc.donationDate,
+      donationTime: doc.donationTime,
+      status: doc.status,
+    })),
+    total,
+    activeDistricts: distinctDistricts.length,
+    page: options.page,
+    limit: options.limit,
+    totalPages: Math.max(1, Math.ceil(total / options.limit)),
+  };
+}
+
 export async function getAllDonationRequests(options: {
   status?: DonationStatus;
   page: number;

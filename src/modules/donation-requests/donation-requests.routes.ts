@@ -11,11 +11,14 @@ import {
   getAllDonationRequestsController,
   getDonationRequestByIdController,
   getMyDonationRequestsController,
+  getPublicPendingRequestsController,
   updateDonationRequestController,
   updateDonationRequestStatusController,
 } from "./donation-requests.controller.ts";
 
 const donationRequestsRouter = Router();
+
+donationRequestsRouter.get("/", getPublicPendingRequestsController);
 
 donationRequestsRouter.get(
   "/all",
