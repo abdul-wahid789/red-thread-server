@@ -3,8 +3,10 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import {
   createDonationRequest,
   deleteDonationRequest,
+  donateToRequest,
   getDonationRequestById,
   getMyDonationRequests,
+  updateDonationRequest,
   updateDonationRequestStatus,
 } from "./donation-requests.service.ts";
 import type { DonationStatus } from "./donation-requests.types.ts";
@@ -85,6 +87,53 @@ export async function createDonationRequestController(
       success: true,
       message: "Donation request created.",
       data: created,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateDonationRequestController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new AppError(401, "Unauthorized.");
+    }
+
+    const id = String(req.params.id ?? "");
+    const input = validateCreateDonationRequest(req.body);
+    const updated = await updateDonationRequest(id, input, req.user);
+
+    res.status(200).json({
+      success: true,
+      message: "Donation request updated.",
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function donateToRequestController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new AppError(401, "Unauthorized.");
+    }
+
+    const id = String(req.params.id ?? "");
+    const updated = await donateToRequest(id, req.user);
+
+    res.status(200).json({
+      success: true,
+      message: "Donation pledge confirmed.",
+      data: updated,
     });
   } catch (error) {
     next(error);

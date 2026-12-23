@@ -31,6 +31,9 @@ export interface DonationRequestDocument extends CreateDonationRequestInput {
   requesterId: string;
   requesterName: string;
   requesterEmail: string;
+  donorId?: string;
+  donorName?: string;
+  donorEmail?: string;
   status: DonationStatus;
   createdAt: Date;
   updatedAt: Date;

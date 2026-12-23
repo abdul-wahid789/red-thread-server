@@ -137,6 +137,92 @@ export async function updateDonationRequestStatus(
   return updated;
 }
 
+export async function updateDonationRequest(
+  id: string,
+  input: CreateDonationRequestInput,
+  user: AuthenticatedUser
+): Promise<DonationRequestDocument> {
+  if (!ObjectId.isValid(id)) {
+    throw new AppError(400, "Invalid donation request ID.");
+  }
+
+  const db = getDb();
+  const collection = db.collection<DonationRequestDocument>(COLLECTION);
+  const existing = await collection.findOne({ _id: new ObjectId(id) });
+
+  if (!existing) {
+    throw new AppError(404, "Donation request not found.");
+  }
+
+  if (existing.requesterId !== user.id) {
+    throw new AppError(
+      403,
+      "Only the user who created this request can edit it."
+    );
+  }
+
+  const updated = await collection.findOneAndUpdate(
+    { _id: new ObjectId(id) },
+    {
+      $set: {
+        ...input,
+        updatedAt: new Date(),
+      },
+    },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    throw new AppError(404, "Donation request not found.");
+  }
+
+  return updated;
+}
+
+export async function donateToRequest(
+  id: string,
+  donor: AuthenticatedUser
+): Promise<DonationRequestDocument> {
+  if (!ObjectId.isValid(id)) {
+    throw new AppError(400, "Invalid donation request ID.");
+  }
+
+  const db = getDb();
+  const collection = db.collection<DonationRequestDocument>(COLLECTION);
+  const existing = await collection.findOne({ _id: new ObjectId(id) });
+
+  if (!existing) {
+    throw new AppError(404, "Donation request not found.");
+  }
+
+  if (existing.requesterId === donor.id) {
+    throw new AppError(400, "You cannot pledge to your own donation request.");
+  }
+
+  const updated = await collection.findOneAndUpdate(
+    { _id: new ObjectId(id), status: "pending" },
+    {
+      $set: {
+        status: "inprogress",
+        donorId: donor.id,
+        donorName: donor.name,
+        donorEmail: donor.email,
+        updatedAt: new Date(),
+      },
+    },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    throw new AppError(
+      409,
+      "This donation request is no longer pending."
+    );
+  }
+
+  return updated;
+}
+
 export async function deleteDonationRequest(
   id: string,
   user: AuthenticatedUser

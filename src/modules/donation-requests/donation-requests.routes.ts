@@ -7,8 +7,10 @@ import {
 import {
   createDonationRequestController,
   deleteDonationRequestController,
+  donateToRequestController,
   getDonationRequestByIdController,
   getMyDonationRequestsController,
+  updateDonationRequestController,
   updateDonationRequestStatusController,
 } from "./donation-requests.controller.ts";
 
@@ -35,6 +37,22 @@ donationRequestsRouter.post(
   requireActiveUser,
   requireRole("donor", "user", "volunteer", "admin"),
   createDonationRequestController
+);
+
+donationRequestsRouter.patch(
+  "/:id",
+  requireAuth,
+  requireActiveUser,
+  requireRole("donor", "user", "volunteer", "admin"),
+  updateDonationRequestController
+);
+
+donationRequestsRouter.post(
+  "/:id/donate",
+  requireAuth,
+  requireActiveUser,
+  requireRole("donor", "user", "volunteer", "admin"),
+  donateToRequestController
 );
 
 donationRequestsRouter.patch(
