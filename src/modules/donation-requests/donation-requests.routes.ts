@@ -8,6 +8,7 @@ import {
   createDonationRequestController,
   deleteDonationRequestController,
   donateToRequestController,
+  getAllDonationRequestsController,
   getDonationRequestByIdController,
   getMyDonationRequestsController,
   updateDonationRequestController,
@@ -15,6 +16,14 @@ import {
 } from "./donation-requests.controller.ts";
 
 const donationRequestsRouter = Router();
+
+donationRequestsRouter.get(
+  "/all",
+  requireAuth,
+  requireActiveUser,
+  requireRole("volunteer", "admin"),
+  getAllDonationRequestsController
+);
 
 donationRequestsRouter.get(
   "/my",

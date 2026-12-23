@@ -51,6 +51,40 @@ export async function getMyDonationRequests(
   };
 }
 
+export async function getAllDonationRequests(options: {
+  status?: DonationStatus;
+  page: number;
+  limit: number;
+}): Promise<PaginatedDonationRequests> {
+  const db = getDb();
+  const collection = db.collection<DonationRequestDocument>(COLLECTION);
+
+  const filter: Filter<DonationRequestDocument> = {};
+  if (options.status) {
+    filter.status = options.status;
+  }
+
+  const skip = (options.page - 1) * options.limit;
+
+  const [items, total] = await Promise.all([
+    collection
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(options.limit)
+      .toArray(),
+    collection.countDocuments(filter),
+  ]);
+
+  return {
+    items,
+    total,
+    page: options.page,
+    limit: options.limit,
+    totalPages: Math.max(1, Math.ceil(total / options.limit)),
+  };
+}
+
 export async function getDonationRequestById(
   id: string
 ): Promise<DonationRequestDocument> {
@@ -96,7 +130,7 @@ export async function createDonationRequest(
 
 export async function updateDonationRequestStatus(
   id: string,
-  nextStatus: "done" | "canceled",
+  nextStatus: "inprogress" | "done" | "canceled",
   user: AuthenticatedUser
 ): Promise<DonationRequestDocument> {
   if (!ObjectId.isValid(id)) {
@@ -117,7 +151,20 @@ export async function updateDonationRequestStatus(
     throw new AppError(403, "You cannot update this donation request.");
   }
 
-  if (existing.status !== "inprogress") {
+  if (nextStatus === "inprogress") {
+    if (!isStaff) {
+      throw new AppError(
+        403,
+        "Only volunteers or admins can mark a pending request in progress."
+      );
+    }
+    if (existing.status !== "pending") {
+      throw new AppError(
+        400,
+        "Only pending requests can be marked in progress."
+      );
+    }
+  } else if (existing.status !== "inprogress") {
     throw new AppError(
       400,
       "Only in-progress requests can be marked done or canceled."
