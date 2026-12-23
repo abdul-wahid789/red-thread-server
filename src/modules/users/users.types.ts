@@ -19,3 +19,12 @@ export interface UpdateUserProfileInput {
   district: string;
   upazila: string;
 }
+
+export interface AdminUpdateUserInput {
+  name?: string;
+  bloodGroup?: BloodGroup | "";
+  district?: string;
+  upazila?: string;
+  role?: "donor" | "volunteer" | "admin";
+  status?: "active" | "blocked";
+}

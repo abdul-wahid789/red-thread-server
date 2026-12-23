@@ -3,7 +3,11 @@ import { getDb } from "../../config/db.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { AuthenticatedUser } from "../../shared/middleware/auth.ts";
 import type { BloodGroup } from "../donation-requests/donation-requests.types.ts";
-import type { UpdateUserProfileInput, UserProfile } from "./users.types.ts";
+import type {
+  AdminUpdateUserInput,
+  UpdateUserProfileInput,
+  UserProfile,
+} from "./users.types.ts";
 
 interface DbUserDoc {
   _id?: ObjectId | string;
@@ -44,6 +48,150 @@ function toProfile(doc: DbUserDoc | null, fallback: AuthenticatedUser): UserProf
     role: doc?.role ?? fallback.role,
     status: doc?.status ?? fallback.status,
   };
+}
+
+export interface PaginatedUsers {
+  items: UserProfile[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  counts: {
+    all: number;
+    active: number;
+    blocked: number;
+  };
+}
+
+export async function listAllUsers(options: {
+  status?: "active" | "blocked";
+  page: number;
+  limit: number;
+}): Promise<PaginatedUsers> {
+  const db = getDb();
+  const users = db.collection<DbUserDoc>("user");
+
+  const filter: Record<string, unknown> = {};
+  if (options.status === "blocked") {
+    filter.status = "blocked";
+  } else if (options.status === "active") {
+    filter.$or = [{ status: "active" }, { status: { $exists: false } }];
+  }
+
+  const skip = (options.page - 1) * options.limit;
+
+  const [docs, total, allCount, blockedCount] = await Promise.all([
+    users.find(filter).sort({ createdAt: -1 }).skip(skip).limit(options.limit).toArray(),
+    users.countDocuments(filter),
+    users.countDocuments({}),
+    users.countDocuments({ status: "blocked" }),
+  ]);
+
+  const items: UserProfile[] = docs.map((doc) => ({
+    id: doc.id ?? String(doc._id ?? ""),
+    name: doc.name ?? "User",
+    email: doc.email ?? "",
+    image: doc.image ?? "",
+    bloodGroup: (doc.bloodGroup as BloodGroup | null) ?? "",
+    district: doc.district ?? "",
+    upazila: doc.upazila ?? "",
+    role: doc.role ?? "donor",
+    status: doc.status ?? "active",
+  }));
+
+  return {
+    items,
+    total,
+    page: options.page,
+    limit: options.limit,
+    totalPages: Math.max(1, Math.ceil(total / options.limit)),
+    counts: {
+      all: allCount,
+      active: Math.max(0, allCount - blockedCount),
+      blocked: blockedCount,
+    },
+  };
+}
+
+function buildTargetUserFilter(targetId: string) {
+  const filters: Record<string, unknown>[] = [{ id: targetId }];
+  if (ObjectId.isValid(targetId)) {
+    filters.push({ _id: new ObjectId(targetId) });
+  }
+  return { $or: filters };
+}
+
+export async function updateUserStatusByAdmin(
+  targetId: string,
+  nextStatus: "active" | "blocked",
+  actor: AuthenticatedUser
+): Promise<UserProfile> {
+  if (targetId === actor.id && nextStatus === "blocked") {
+    throw new AppError(400, "You cannot block your own admin account.");
+  }
+
+  const db = getDb();
+  const users = db.collection<DbUserDoc>("user");
+  const updated = await users.findOneAndUpdate(
+    buildTargetUserFilter(targetId),
+    { $set: { status: nextStatus, updatedAt: new Date() } },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    throw new AppError(404, "User not found.");
+  }
+
+  return toProfile(updated, actor);
+}
+
+export async function updateUserRoleByAdmin(
+  targetId: string,
+  nextRole: "donor" | "volunteer" | "admin",
+  actor: AuthenticatedUser
+): Promise<UserProfile> {
+  const db = getDb();
+  const users = db.collection<DbUserDoc>("user");
+  const updated = await users.findOneAndUpdate(
+    buildTargetUserFilter(targetId),
+    { $set: { role: nextRole, updatedAt: new Date() } },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    throw new AppError(404, "User not found.");
+  }
+
+  return toProfile(updated, actor);
+}
+
+export async function updateUserByAdmin(
+  targetId: string,
+  input: AdminUpdateUserInput,
+  actor: AuthenticatedUser
+): Promise<UserProfile> {
+  const db = getDb();
+  const users = db.collection<DbUserDoc>("user");
+
+  const updates: Record<string, unknown> = { updatedAt: new Date() };
+  if (input.name !== undefined) updates.name = input.name;
+  if (input.bloodGroup !== undefined) updates.bloodGroup = input.bloodGroup;
+  if (input.district !== undefined) updates.district = input.district;
+  if (input.upazila !== undefined) updates.upazila = input.upazila;
+  if (input.role !== undefined) updates.role = input.role;
+  if (input.status !== undefined) updates.status = input.status;
+
+  const updated = await users.findOneAndUpdate(
+    buildTargetUserFilter(targetId),
+    { $set: updates },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    throw new AppError(404, "User not found.");
+  }
+
+  return toProfile(updated, actor);
 }
 
 export async function getMyProfile(

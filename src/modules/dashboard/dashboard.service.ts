@@ -63,21 +63,47 @@ export async function getDashboardOverview(user: AuthenticatedUser) {
     const users = db.collection("user");
     const funds = db.collection<{ amount?: number }>("funds");
 
-    const [totalUsers, allRequests, fundRecords] = await Promise.all([
-      users.countDocuments(),
-      requests.find({}).sort({ createdAt: -1 }).toArray(),
-      funds.find({}, { projection: { amount: 1 } }).toArray(),
-    ]);
+    const [totalUsers, blockedUsers, allRequests, fundRecords] =
+      await Promise.all([
+        users.countDocuments(),
+        users.countDocuments({ status: "blocked" }),
+        requests.find({}).sort({ createdAt: -1 }).toArray(),
+        funds.find({}, { projection: { amount: 1 } }).toArray(),
+      ]);
 
     const totalFundingBdt = fundRecords.reduce(
       (sum, item) => sum + (typeof item.amount === "number" ? item.amount : 0),
       0
     );
 
+    const groupCounts = new Map<string, { open: number; total: number }>();
+    for (const r of allRequests) {
+      const entry = groupCounts.get(r.bloodGroup) ?? { open: 0, total: 0 };
+      entry.total += 1;
+      if (r.status === "pending" || r.status === "inprogress") {
+        entry.open += 1;
+      }
+      groupCounts.set(r.bloodGroup, entry);
+    }
+
+    const bloodGroupDemand = Array.from(groupCounts.entries())
+      .map(([group, counts]) => ({
+        group,
+        open: counts.open,
+        total: counts.total,
+        fulfillmentPct:
+          counts.total === 0
+            ? 100
+            : Math.round(((counts.total - counts.open) / counts.total) * 100),
+      }))
+      .sort((a, b) => b.open - a.open)
+      .slice(0, 4);
+
     return {
       role: user.role,
       stats: {
         totalUsers,
+        blockedUsers,
         totalFundingBdt,
         totalRequests: allRequests.length,
         pendingRequests: allRequests.filter((r) => r.status === "pending")
@@ -86,6 +112,7 @@ export async function getDashboardOverview(user: AuthenticatedUser) {
           .length,
         completedRequests: allRequests.filter((r) => r.status === "done").length,
       },
+      bloodGroupDemand,
       activity: buildLast6MonthsActivity(allRequests),
       recentRequests: allRequests.slice(0, 5),
     };
