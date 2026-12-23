@@ -2,10 +2,11 @@ import { ObjectId, type Filter } from "mongodb";
 import { getDb } from "../../config/db.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { AuthenticatedUser } from "../../shared/middleware/auth.ts";
-import type {
-  CreateDonationRequestInput,
-  DonationRequestDocument,
-  DonationStatus,
+import {
+  BLOOD_GROUPS,
+  type CreateDonationRequestInput,
+  type DonationRequestDocument,
+  type DonationStatus,
 } from "./donation-requests.types.ts";
 
 const COLLECTION = "donation_requests";
@@ -179,6 +180,79 @@ export async function getDonationRequestById(
   return doc;
 }
 
+export interface BloodGroupSummaryItem {
+  group: string;
+  open: number;
+  urgent: boolean;
+  leastTimeHospital: string | null;
+  nearestDate: string | null;
+  nearestTime: string | null;
+  nearestRequestId: string | null;
+}
+
+export interface PublicDemandSummary {
+  totalOpenRequests: number;
+  groups: BloodGroupSummaryItem[];
+}
+
+function parseDhakaTimestamp(dateStr: string, timeStr: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const safeTime = /^\d{2}:\d{2}$/.test(timeStr) ? timeStr : "23:59";
+  const ms = Date.parse(`${dateStr}T${safeTime}:00+06:00`);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+export async function getPublicDemandSummary(): Promise<PublicDemandSummary> {
+  const db = getDb();
+  const collection = db.collection<DonationRequestDocument>(COLLECTION);
+  const pendingDocs = await collection
+    .find({ status: "pending" })
+    .toArray();
+
+  const nowMs = Date.now();
+  const threeHoursMs = 3 * 60 * 60 * 1000;
+  const oneHourMs = 60 * 60 * 1000;
+
+  const groups: BloodGroupSummaryItem[] = BLOOD_GROUPS.map((group) => {
+    const matching = pendingDocs.filter((doc) => doc.bloodGroup === group);
+
+    let urgent = false;
+    let earliestMs = Infinity;
+    let nearestDoc: DonationRequestDocument | null = null;
+
+    for (const doc of matching) {
+      const ts = parseDhakaTimestamp(doc.donationDate, doc.donationTime);
+      if (ts !== null) {
+        const diff = ts - nowMs;
+        if (diff <= threeHoursMs && diff >= -oneHourMs) {
+          urgent = true;
+        }
+        if (ts < earliestMs) {
+          earliestMs = ts;
+          nearestDoc = doc;
+        }
+      } else if (!nearestDoc) {
+        nearestDoc = doc;
+      }
+    }
+
+    return {
+      group,
+      open: matching.length,
+      urgent,
+      leastTimeHospital: nearestDoc?.hospitalName ?? null,
+      nearestDate: nearestDoc?.donationDate ?? null,
+      nearestTime: nearestDoc?.donationTime ?? null,
+      nearestRequestId: nearestDoc?._id ? String(nearestDoc._id) : null,
+    };
+  });
+
+  return {
+    totalOpenRequests: pendingDocs.length,
+    groups,
+  };
+}
+
 export async function createDonationRequest(
   input: CreateDonationRequestInput,
   requester: AuthenticatedUser
@@ -192,6 +266,8 @@ export async function createDonationRequest(
     requesterId: requester.id,
     requesterName: requester.name,
     requesterEmail: requester.email,
+    confirmedUnits: 0,
+    confirmedDonors: [],
     status: "pending",
     createdAt: now,
     updatedAt: now,
@@ -322,25 +398,55 @@ export async function donateToRequest(
     throw new AppError(400, "You cannot pledge to your own donation request.");
   }
 
+  if (existing.status === "done" || existing.status === "canceled") {
+    throw new AppError(409, "This donation request is already closed.");
+  }
+
+  const alreadyConfirmed = (existing.confirmedDonors ?? []).some(
+    (entry) => entry.donorId === donor.id
+  );
+  if (alreadyConfirmed) {
+    throw new AppError(
+      400,
+      "You have already confirmed a donation for this request."
+    );
+  }
+
+  const targetUnits = existing.unitsNeeded ?? 1;
+  const nextConfirmedUnits = (existing.confirmedUnits ?? 0) + 1;
+  const nextStatus: DonationStatus =
+    nextConfirmedUnits >= targetUnits ? "done" : "pending";
+
+  const confirmation = {
+    donorId: donor.id,
+    donorName: donor.name,
+    donorEmail: donor.email,
+    confirmedAt: new Date(),
+  };
+
   const updated = await collection.findOneAndUpdate(
-    { _id: new ObjectId(id), status: "pending" },
+    {
+      _id: new ObjectId(id),
+      status: { $in: ["pending", "inprogress"] },
+    },
     {
       $set: {
-        status: "inprogress",
+        status: nextStatus,
         donorId: donor.id,
         donorName: donor.name,
         donorEmail: donor.email,
+        confirmedUnits: nextConfirmedUnits,
         updatedAt: new Date(),
+      },
+      $push: {
+        confirmedDonors: confirmation,
       },
     },
     { returnDocument: "after" }
   );
 
   if (!updated) {
-    throw new AppError(
-      409,
-      "This donation request is no longer pending."
-    );
+    throw new AppError(409, "This donation request is no longer open.");
   }
 
   return updated;

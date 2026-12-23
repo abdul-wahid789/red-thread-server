@@ -11,6 +11,7 @@ import {
   getAllDonationRequestsController,
   getDonationRequestByIdController,
   getMyDonationRequestsController,
+  getPublicDemandSummaryController,
   getPublicPendingRequestsController,
   updateDonationRequestController,
   updateDonationRequestStatusController,
@@ -19,6 +20,7 @@ import {
 const donationRequestsRouter = Router();
 
 donationRequestsRouter.get("/", getPublicPendingRequestsController);
+donationRequestsRouter.get("/summary", getPublicDemandSummaryController);
 
 donationRequestsRouter.get(
   "/all",

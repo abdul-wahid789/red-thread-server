@@ -7,6 +7,7 @@ import {
   getAllDonationRequests,
   getDonationRequestById,
   getMyDonationRequests,
+  getPublicDemandSummary,
   getPublicPendingRequests,
   updateDonationRequest,
   updateDonationRequestStatus,
@@ -24,6 +25,22 @@ const VALID_STATUSES: DonationStatus[] = [
   "done",
   "canceled",
 ];
+
+export async function getPublicDemandSummaryController(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const data = await getPublicDemandSummary();
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
 
 export async function getPublicPendingRequestsController(
   req: Request,

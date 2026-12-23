@@ -14,6 +14,13 @@ export const BLOOD_GROUPS = [
 export type BloodGroup = (typeof BLOOD_GROUPS)[number];
 export type DonationStatus = "pending" | "inprogress" | "done" | "canceled";
 
+export interface ConfirmedDonor {
+  donorId: string;
+  donorName: string;
+  donorEmail: string;
+  confirmedAt: Date;
+}
+
 export interface CreateDonationRequestInput {
   recipientName: string;
   recipientDistrict: string;
@@ -21,6 +28,7 @@ export interface CreateDonationRequestInput {
   hospitalName: string;
   fullAddress: string;
   bloodGroup: BloodGroup;
+  unitsNeeded: number;
   donationDate: string;
   donationTime: string;
   requestMessage: string;
@@ -34,6 +42,8 @@ export interface DonationRequestDocument extends CreateDonationRequestInput {
   donorId?: string;
   donorName?: string;
   donorEmail?: string;
+  confirmedUnits?: number;
+  confirmedDonors?: ConfirmedDonor[];
   status: DonationStatus;
   createdAt: Date;
   updatedAt: Date;
