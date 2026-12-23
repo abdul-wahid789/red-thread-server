@@ -5,6 +5,7 @@ export interface UserProfile {
   name: string;
   email: string;
   image: string;
+  phone: string;
   bloodGroup: BloodGroup | "";
   district: string;
   upazila: string;
@@ -15,6 +16,7 @@ export interface UserProfile {
 export interface UpdateUserProfileInput {
   name: string;
   image?: string;
+  phone?: string;
   bloodGroup: BloodGroup;
   district: string;
   upazila: string;

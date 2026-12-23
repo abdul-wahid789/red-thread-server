@@ -15,6 +15,7 @@ interface DbUserDoc {
   name?: string;
   email?: string;
   image?: string | null;
+  phone?: string | null;
   bloodGroup?: string | null;
   district?: string | null;
   upazila?: string | null;
@@ -42,6 +43,7 @@ function toProfile(doc: DbUserDoc | null, fallback: AuthenticatedUser): UserProf
     name: doc?.name ?? fallback.name,
     email: doc?.email ?? fallback.email,
     image: doc?.image ?? "",
+    phone: doc?.phone ?? "",
     bloodGroup: (doc?.bloodGroup as BloodGroup | null) ?? "",
     district: doc?.district ?? "",
     upazila: doc?.upazila ?? "",
@@ -92,6 +94,7 @@ export async function listAllUsers(options: {
     name: doc.name ?? "User",
     email: doc.email ?? "",
     image: doc.image ?? "",
+    phone: doc.phone ?? "",
     bloodGroup: (doc.bloodGroup as BloodGroup | null) ?? "",
     district: doc.district ?? "",
     upazila: doc.upazila ?? "",
@@ -220,6 +223,9 @@ export async function updateMyProfile(
 
   if (input.image !== undefined) {
     updateFields.image = input.image;
+  }
+  if (input.phone !== undefined) {
+    updateFields.phone = input.phone;
   }
 
   const updated = await users.findOneAndUpdate(

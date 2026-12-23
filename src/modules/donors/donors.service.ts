@@ -13,6 +13,7 @@ export interface PublicDonorCard {
   bloodGroup: string;
   district: string;
   upazila: string;
+  phone: string;
 }
 
 interface DbUserDoc {
@@ -23,6 +24,7 @@ interface DbUserDoc {
   bloodGroup?: string | null;
   district?: string | null;
   upazila?: string | null;
+  phone?: string | null;
   status?: string | null;
 }
 
@@ -30,6 +32,7 @@ export async function searchPublicDonors(params: {
   bloodGroup?: string;
   district?: string;
   upazila?: string;
+  all?: boolean;
 }): Promise<PublicDonorCard[]> {
   if (
     params.bloodGroup &&
@@ -49,7 +52,7 @@ export async function searchPublicDonors(params: {
   if (params.district) filter.district = params.district;
   if (params.upazila) filter.upazila = params.upazila;
 
-  const docs = await users
+  const cursor = users
     .find(filter, {
       projection: {
         id: 1,
@@ -58,11 +61,16 @@ export async function searchPublicDonors(params: {
         bloodGroup: 1,
         district: 1,
         upazila: 1,
+        phone: 1,
       },
     })
-    .sort({ name: 1 })
-    .limit(60)
-    .toArray();
+    .sort({ name: 1 });
+
+  if (!params.all) {
+    cursor.limit(60);
+  }
+
+  const docs = await cursor.toArray();
 
   return docs.map((doc) => ({
     id: doc.id ?? String(doc._id ?? ""),
@@ -71,5 +79,6 @@ export async function searchPublicDonors(params: {
     bloodGroup: doc.bloodGroup ?? "",
     district: doc.district ?? "",
     upazila: doc.upazila ?? "",
+    phone: doc.phone ?? "",
   }));
 }

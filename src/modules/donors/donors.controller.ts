@@ -20,10 +20,13 @@ export async function searchDonorsController(
         ? req.query.upazila.trim()
         : undefined;
 
+    const all = req.query.all === "true";
+
     const items = await searchPublicDonors({
       bloodGroup: bloodGroup || undefined,
       district: district || undefined,
       upazila: upazila || undefined,
+      all,
     });
 
     res.status(200).json({

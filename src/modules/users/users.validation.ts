@@ -44,9 +44,15 @@ export function validateUpdateProfile(rawBody: unknown): UpdateUserProfileInput 
     image = body.image.trim();
   }
 
+  let phone: string | undefined;
+  if (typeof body.phone === "string") {
+    phone = body.phone.trim();
+  }
+
   return {
     name,
     image,
+    phone,
     bloodGroup: bloodGroup as BloodGroup,
     district,
     upazila,
