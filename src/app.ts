@@ -1,7 +1,9 @@
 import "dotenv/config";
 import cors from "cors";
 import express, { type Express, type Request, type Response } from "express";
+import dashboardRouter from "./modules/dashboard/dashboard.routes.ts";
 import donationRequestsRouter from "./modules/donation-requests/donation-requests.routes.ts";
+import usersRouter from "./modules/users/users.routes.ts";
 import {
   errorHandler,
   notFoundHandler,
@@ -29,7 +31,9 @@ app.get("/", (_req: Request, res: Response) => {
   res.json({ ok: true, service: "red-thread-server" });
 });
 
+app.use("/api/v1/dashboard", dashboardRouter);
 app.use("/api/v1/donation-requests", donationRequestsRouter);
+app.use("/api/v1/users", usersRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

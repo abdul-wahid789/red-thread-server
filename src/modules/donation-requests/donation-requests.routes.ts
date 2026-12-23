@@ -4,7 +4,11 @@ import {
   requireAuth,
   requireRole,
 } from "../../shared/middleware/auth.ts";
-import { createDonationRequestController } from "./donation-requests.controller.ts";
+import {
+  createDonationRequestController,
+  deleteDonationRequestController,
+  updateDonationRequestStatusController,
+} from "./donation-requests.controller.ts";
 
 const donationRequestsRouter = Router();
 
@@ -14,6 +18,22 @@ donationRequestsRouter.post(
   requireActiveUser,
   requireRole("donor", "user", "volunteer", "admin"),
   createDonationRequestController
+);
+
+donationRequestsRouter.patch(
+  "/:id/status",
+  requireAuth,
+  requireActiveUser,
+  requireRole("donor", "user", "volunteer", "admin"),
+  updateDonationRequestStatusController
+);
+
+donationRequestsRouter.delete(
+  "/:id",
+  requireAuth,
+  requireActiveUser,
+  requireRole("donor", "user", "admin"),
+  deleteDonationRequestController
 );
 
 export default donationRequestsRouter;
