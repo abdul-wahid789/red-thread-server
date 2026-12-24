@@ -2,6 +2,7 @@ import "dotenv/config";
 import cors from "cors";
 import express, { type Express, type Request, type Response } from "express";
 import dashboardRouter from "./modules/dashboard/dashboard.routes.ts";
+import contactRouter from "./modules/contact/contact.routes.ts";
 import donationRequestsRouter from "./modules/donation-requests/donation-requests.routes.ts";
 import donorsRouter from "./modules/donors/donors.routes.ts";
 import fundingRouter from "./modules/funding/funding.routes.ts";
@@ -33,6 +34,7 @@ app.get("/", (_req: Request, res: Response) => {
   res.json({ ok: true, service: "red-thread-server" });
 });
 
+app.use("/api/v1/contact", contactRouter);
 app.use("/api/v1/dashboard", dashboardRouter);
 app.use("/api/v1/donation-requests", donationRequestsRouter);
 app.use("/api/v1/donors", donorsRouter);
