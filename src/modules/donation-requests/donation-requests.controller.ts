@@ -213,7 +213,18 @@ export async function donateToRequestController(
     }
 
     const id = String(req.params.id ?? "");
-    const updated = await donateToRequest(id, req.user);
+    const rawPhone = (req.body as { donorPhone?: unknown } | undefined)?.donorPhone;
+    let donorPhone: string | undefined;
+
+    if (typeof rawPhone === "string" && rawPhone.trim().length > 0) {
+      const trimmed = rawPhone.trim();
+      if (!/^[+\d\s()-]{7,20}$/.test(trimmed)) {
+        throw new AppError(400, "Please enter a valid contact phone number.");
+      }
+      donorPhone = trimmed;
+    }
+
+    const updated = await donateToRequest(id, req.user, donorPhone);
 
     res.status(200).json({
       success: true,

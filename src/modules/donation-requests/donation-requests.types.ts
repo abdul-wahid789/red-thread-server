@@ -18,6 +18,7 @@ export interface ConfirmedDonor {
   donorId: string;
   donorName: string;
   donorEmail: string;
+  donorPhone?: string;
   confirmedAt: Date;
 }
 
@@ -42,6 +43,7 @@ export interface DonationRequestDocument extends CreateDonationRequestInput {
   donorId?: string;
   donorName?: string;
   donorEmail?: string;
+  donorPhone?: string;
   confirmedUnits?: number;
   confirmedDonors?: ConfirmedDonor[];
   status: DonationStatus;

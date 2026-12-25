@@ -380,7 +380,8 @@ export async function updateDonationRequest(
 
 export async function donateToRequest(
   id: string,
-  donor: AuthenticatedUser
+  donor: AuthenticatedUser,
+  donorPhoneInput?: string
 ): Promise<DonationRequestDocument> {
   if (!ObjectId.isValid(id)) {
     throw new AppError(400, "Invalid donation request ID.");
@@ -417,10 +418,24 @@ export async function donateToRequest(
   const nextStatus: DonationStatus =
     nextConfirmedUnits >= targetUnits ? "done" : "pending";
 
+  let resolvedPhone = donorPhoneInput?.trim() ?? "";
+  if (!resolvedPhone) {
+    const userDoc = await db
+      .collection<{ _id?: ObjectId; id?: string; phone?: string }>("user")
+      .findOne(
+        ObjectId.isValid(donor.id)
+          ? { $or: [{ _id: new ObjectId(donor.id) }, { id: donor.id }] }
+          : { id: donor.id },
+        { projection: { phone: 1 } }
+      );
+    resolvedPhone = userDoc?.phone?.trim() ?? "";
+  }
+
   const confirmation = {
     donorId: donor.id,
     donorName: donor.name,
     donorEmail: donor.email,
+    ...(resolvedPhone ? { donorPhone: resolvedPhone } : {}),
     confirmedAt: new Date(),
   };
 
@@ -435,6 +450,7 @@ export async function donateToRequest(
         donorId: donor.id,
         donorName: donor.name,
         donorEmail: donor.email,
+        ...(resolvedPhone ? { donorPhone: resolvedPhone } : {}),
         confirmedUnits: nextConfirmedUnits,
         updatedAt: new Date(),
       },
