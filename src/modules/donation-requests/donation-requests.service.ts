@@ -353,10 +353,10 @@ export async function updateDonationRequest(
     throw new AppError(404, "Donation request not found.");
   }
 
-  if (existing.requesterId !== user.id) {
+  if (existing.requesterId !== user.id && user.role !== "admin") {
     throw new AppError(
       403,
-      "Only the user who created this request can edit it."
+      "Only the requester or an admin can edit this donation request."
     );
   }
 
@@ -416,7 +416,9 @@ export async function donateToRequest(
   const targetUnits = existing.unitsNeeded ?? 1;
   const nextConfirmedUnits = (existing.confirmedUnits ?? 0) + 1;
   const nextStatus: DonationStatus =
-    nextConfirmedUnits >= targetUnits ? "done" : "pending";
+    nextConfirmedUnits >= targetUnits || existing.status === "inprogress"
+      ? "inprogress"
+      : "pending";
 
   let resolvedPhone = donorPhoneInput?.trim() ?? "";
   if (!resolvedPhone) {
