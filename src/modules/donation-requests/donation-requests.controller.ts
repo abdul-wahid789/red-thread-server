@@ -247,7 +247,13 @@ export async function updateDonationRequestStatusController(
     }
 
     const id = String(req.params.id ?? "");
-    const status = (req.body as { status?: unknown })?.status;
+    const body = (req.body ?? {}) as {
+      status?: unknown;
+      donorName?: unknown;
+      donorEmail?: unknown;
+      donorPhone?: unknown;
+    };
+    const status = body.status;
 
     if (
       status !== "inprogress" &&
@@ -260,7 +266,25 @@ export async function updateDonationRequestStatusController(
       );
     }
 
-    const updated = await updateDonationRequestStatus(id, status, req.user);
+    const donorName =
+      typeof body.donorName === "string" ? body.donorName.trim() : "";
+    const donorEmail =
+      typeof body.donorEmail === "string" ? body.donorEmail.trim() : "";
+    const donorPhone =
+      typeof body.donorPhone === "string" ? body.donorPhone.trim() : "";
+
+    const updated = await updateDonationRequestStatus(
+      id,
+      status,
+      req.user,
+      donorName
+        ? {
+            donorName,
+            ...(donorEmail ? { donorEmail } : {}),
+            ...(donorPhone ? { donorPhone } : {}),
+          }
+        : undefined
+    );
     res.status(200).json({
       success: true,
       message: "Donation status updated.",

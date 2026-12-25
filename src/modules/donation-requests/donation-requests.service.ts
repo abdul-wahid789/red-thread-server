@@ -10,6 +10,74 @@ import {
 } from "./donation-requests.types.ts";
 
 const COLLECTION = "donation_requests";
+const COOLDOWN_DAYS = 90;
+const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+
+export interface DonorCooldownStatus {
+  inCooldown: boolean;
+  remainingDays: number;
+  lastDonatedAt: Date | null;
+  eligibleAt: Date | null;
+}
+
+export async function getDonorCooldownStatus(donor: {
+  id: string;
+  email: string;
+}): Promise<DonorCooldownStatus> {
+  const db = getDb();
+  const collection = db.collection<DonationRequestDocument>(COLLECTION);
+
+  const lastCompleted = await collection.findOne(
+    {
+      status: "done",
+      $or: [
+        { donorId: donor.id },
+        { donorEmail: donor.email },
+        { "confirmedDonors.donorId": donor.id },
+        { "confirmedDonors.donorEmail": donor.email },
+      ],
+    },
+    {
+      sort: { updatedAt: -1, createdAt: -1 },
+      projection: { updatedAt: 1, createdAt: 1 },
+    }
+  );
+
+  if (!lastCompleted) {
+    return {
+      inCooldown: false,
+      remainingDays: 0,
+      lastDonatedAt: null,
+      eligibleAt: null,
+    };
+  }
+
+  const lastDonatedAt = lastCompleted.updatedAt ?? lastCompleted.createdAt;
+  const elapsedMs = Date.now() - new Date(lastDonatedAt).getTime();
+
+  if (elapsedMs >= COOLDOWN_MS) {
+    return {
+      inCooldown: false,
+      remainingDays: 0,
+      lastDonatedAt,
+      eligibleAt: null,
+    };
+  }
+
+  const remainingMs = COOLDOWN_MS - elapsedMs;
+  const remainingDays = Math.max(
+    1,
+    Math.ceil(remainingMs / (24 * 60 * 60 * 1000))
+  );
+  const eligibleAt = new Date(new Date(lastDonatedAt).getTime() + COOLDOWN_MS);
+
+  return {
+    inCooldown: true,
+    remainingDays,
+    lastDonatedAt,
+    eligibleAt,
+  };
+}
 
 export interface PaginatedDonationRequests {
   items: DonationRequestDocument[];
@@ -79,10 +147,31 @@ export async function getPublicPendingRequests(options: {
   const db = getDb();
   const collection = db.collection<DonationRequestDocument>(COLLECTION);
 
-  const filter: Filter<DonationRequestDocument> = { status: "pending" };
-  if (options.bloodGroup) {
-    filter.bloodGroup = options.bloodGroup as DonationRequestDocument["bloodGroup"];
-  }
+  const openCondition: Filter<DonationRequestDocument> = {
+    $or: [
+      { status: "pending" },
+      {
+        status: "inprogress",
+        $expr: {
+          $lt: [
+            { $ifNull: ["$confirmedUnits", 0] },
+            { $ifNull: ["$unitsNeeded", 1] },
+          ],
+        },
+      },
+    ],
+  };
+
+  const filter: Filter<DonationRequestDocument> = options.bloodGroup
+    ? {
+        $and: [
+          openCondition,
+          {
+            bloodGroup: options.bloodGroup as DonationRequestDocument["bloodGroup"],
+          },
+        ],
+      }
+    : openCondition;
 
   const skip = (options.page - 1) * options.limit;
 
@@ -105,7 +194,7 @@ export async function getPublicPendingRequests(options: {
       .limit(options.limit)
       .toArray(),
     collection.countDocuments(filter),
-    collection.distinct("recipientDistrict", { status: "pending" }),
+    collection.distinct("recipientDistrict", openCondition),
   ]);
 
   return {
@@ -280,10 +369,17 @@ export async function createDonationRequest(
   };
 }
 
+export interface StaffDonorRecordInput {
+  donorName?: string;
+  donorEmail?: string;
+  donorPhone?: string;
+}
+
 export async function updateDonationRequestStatus(
   id: string,
   nextStatus: "inprogress" | "done" | "canceled",
-  user: AuthenticatedUser
+  user: AuthenticatedUser,
+  donorInfo?: StaffDonorRecordInput
 ): Promise<DonationRequestDocument> {
   if (!ObjectId.isValid(id)) {
     throw new AppError(400, "Invalid donation request ID.");
@@ -323,9 +419,56 @@ export async function updateDonationRequestStatus(
     );
   }
 
+  const setFields: Partial<DonationRequestDocument> & {
+    status: DonationStatus;
+    updatedAt: Date;
+  } = {
+    status: nextStatus,
+    updatedAt: new Date(),
+  };
+
+  let pushDonorEntry:
+    | {
+        donorId: string;
+        donorName: string;
+        donorEmail: string;
+        donorPhone?: string;
+        confirmedAt: Date;
+      }
+    | undefined;
+
+  if (nextStatus === "done" && donorInfo?.donorName?.trim()) {
+    const cleanName = donorInfo.donorName.trim();
+    const cleanEmail = donorInfo.donorEmail?.trim() ?? "";
+    const cleanPhone = donorInfo.donorPhone?.trim() ?? "";
+
+    setFields.donorName = cleanName;
+    if (cleanEmail) setFields.donorEmail = cleanEmail;
+    if (cleanPhone) setFields.donorPhone = cleanPhone;
+    setFields.confirmedUnits = Math.max(
+      existing.confirmedUnits ?? 0,
+      existing.unitsNeeded ?? 1
+    );
+
+    if (!existing.donorName) {
+      pushDonorEntry = {
+        donorId: `staff-${user.id}-${Date.now()}`,
+        donorName: cleanName,
+        donorEmail: cleanEmail || "Walk-in / Recorded by staff",
+        ...(cleanPhone ? { donorPhone: cleanPhone } : {}),
+        confirmedAt: new Date(),
+      };
+    }
+  }
+
   const updated = await collection.findOneAndUpdate(
     { _id: new ObjectId(id) },
-    { $set: { status: nextStatus, updatedAt: new Date() } },
+    pushDonorEntry
+      ? {
+          $set: setFields,
+          $push: { confirmedDonors: pushDonorEntry },
+        }
+      : { $set: setFields },
     { returnDocument: "after" }
   );
 
@@ -413,12 +556,26 @@ export async function donateToRequest(
     );
   }
 
-  const targetUnits = existing.unitsNeeded ?? 1;
+  const cooldown = await getDonorCooldownStatus({
+    id: donor.id,
+    email: donor.email,
+  });
+  if (cooldown.inCooldown && cooldown.eligibleAt) {
+    const eligibleLabel = new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(cooldown.eligibleAt);
+    throw new AppError(
+      409,
+      `90-day recovery cooldown active: ${cooldown.remainingDays} day${
+        cooldown.remainingDays === 1 ? "" : "s"
+      } remaining. You can donate again on ${eligibleLabel}.`
+    );
+  }
+
   const nextConfirmedUnits = (existing.confirmedUnits ?? 0) + 1;
-  const nextStatus: DonationStatus =
-    nextConfirmedUnits >= targetUnits || existing.status === "inprogress"
-      ? "inprogress"
-      : "pending";
+  const nextStatus: DonationStatus = "inprogress";
 
   let resolvedPhone = donorPhoneInput?.trim() ?? "";
   if (!resolvedPhone) {

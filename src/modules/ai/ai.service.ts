@@ -8,6 +8,7 @@ import {
   donateToRequest,
   getAllDonationRequests,
   getDonationRequestById,
+  getDonorCooldownStatus,
   getMyDonationRequests,
   getPublicPendingRequests,
   updateDonationRequestStatus,
@@ -285,6 +286,20 @@ async function prepareWriteAction(
     if (doc.status === "done" || doc.status === "canceled") {
       return {
         denialError: "This donation request is already closed.",
+      };
+    }
+    const cooldown = await getDonorCooldownStatus({
+      id: user.id,
+      email: user.email,
+    });
+    if (cooldown.inCooldown && cooldown.eligibleAt) {
+      const eligibleLabel = new Intl.DateTimeFormat("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(cooldown.eligibleAt);
+      return {
+        denialError: `You are currently in your 90-day safe recovery cooldown (${cooldown.remainingDays} days remaining). You will be eligible again on ${eligibleLabel}.`,
       };
     }
     const donorPhone =
@@ -647,7 +662,7 @@ export async function executeAiWriteAction(
     const resolvedPhone = donorPhoneInput || donorDoc.phone?.trim() || "";
 
     const requestsCol = db.collection<DonationRequestDocument>(
-      "donationRequests"
+      "donation_requests"
     );
     const existing = await requestsCol.findOne({
       _id: new ObjectId(requestId),

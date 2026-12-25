@@ -1,6 +1,7 @@
 import { getDb } from "../../config/db.ts";
 import type { AuthenticatedUser } from "../../shared/middleware/auth.ts";
 import type { DonationRequestDocument } from "../donation-requests/donation-requests.types.ts";
+import { getDonorCooldownStatus } from "../donation-requests/donation-requests.service.ts";
 
 interface MonthlyPoint {
   month: string;
@@ -123,10 +124,17 @@ export async function getDashboardOverview(user: AuthenticatedUser) {
     .sort({ createdAt: -1 })
     .toArray();
 
-  const donationsCompleted = await requests.countDocuments({
-    donorEmail: user.email,
-    status: "done",
-  });
+  const [donationsCompleted, cooldown] = await Promise.all([
+    requests.countDocuments({
+      status: "done",
+      $or: [
+        { donorId: user.id },
+        { donorEmail: user.email },
+        { "confirmedDonors.donorId": user.id },
+      ],
+    }),
+    getDonorCooldownStatus({ id: user.id, email: user.email }),
+  ]);
 
   return {
     role: "donor" as const,
@@ -136,7 +144,7 @@ export async function getDashboardOverview(user: AuthenticatedUser) {
       inProgressRequests: myRequests.filter((r) => r.status === "inprogress")
         .length,
       completedRequests: myRequests.filter((r) => r.status === "done").length,
-      recoveryDaysRemaining: 0,
+      recoveryDaysRemaining: cooldown.remainingDays,
       donationsCompleted,
     },
     activity: buildLast6MonthsActivity(myRequests),

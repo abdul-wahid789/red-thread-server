@@ -6,6 +6,7 @@ import aiRouter from "./modules/ai/ai.routes.ts";
 import contactRouter from "./modules/contact/contact.routes.ts";
 import donationRequestsRouter from "./modules/donation-requests/donation-requests.routes.ts";
 import donorsRouter from "./modules/donors/donors.routes.ts";
+import feedbackRouter from "./modules/feedback/feedback.routes.ts";
 import fundingRouter from "./modules/funding/funding.routes.ts";
 import usersRouter from "./modules/users/users.routes.ts";
 import {
@@ -40,6 +41,7 @@ app.use("/api/v1/contact", contactRouter);
 app.use("/api/v1/dashboard", dashboardRouter);
 app.use("/api/v1/donation-requests", donationRequestsRouter);
 app.use("/api/v1/donors", donorsRouter);
+app.use("/api/v1/feedback", feedbackRouter);
 app.use("/api/v1/funding", fundingRouter);
 app.use("/api/v1/users", usersRouter);
 
