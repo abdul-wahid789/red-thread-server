@@ -1,6 +1,7 @@
 import "dotenv/config";
 import cors from "cors";
 import express, { type Express, type Request, type Response } from "express";
+import { connectDB } from "./config/db.ts";
 import dashboardRouter from "./modules/dashboard/dashboard.routes.ts";
 import aiRouter from "./modules/ai/ai.routes.ts";
 import contactRouter from "./modules/contact/contact.routes.ts";
@@ -34,6 +35,15 @@ app.use(express.json());
 
 app.get("/", (_req: Request, res: Response) => {
   res.json({ ok: true, service: "red-thread-server" });
+});
+
+app.use("/api", async (_req, _res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.use("/api/v1/ai", aiRouter);
