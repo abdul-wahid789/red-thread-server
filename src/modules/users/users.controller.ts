@@ -34,8 +34,9 @@ export async function listAllUsersController(
 
     const page = Math.max(1, Number(req.query.page ?? 1) || 1);
     const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 10) || 10));
+    const q = typeof req.query.q === "string" ? req.query.q.trim() : undefined;
 
-    const data = await listAllUsers({ status, page, limit });
+    const data = await listAllUsers({ status, q: q || undefined, page, limit });
     res.status(200).json({ success: true, data });
   } catch (error) {
     next(error);

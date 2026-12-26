@@ -65,20 +65,44 @@ export interface PaginatedUsers {
   };
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export async function listAllUsers(options: {
   status?: "active" | "blocked";
+  q?: string;
   page: number;
   limit: number;
 }): Promise<PaginatedUsers> {
   const db = getDb();
   const users = db.collection<DbUserDoc>("user");
 
-  const filter: Record<string, unknown> = {};
+  const conditions: Record<string, unknown>[] = [];
   if (options.status === "blocked") {
-    filter.status = "blocked";
+    conditions.push({ status: "blocked" });
   } else if (options.status === "active") {
-    filter.$or = [{ status: "active" }, { status: { $exists: false } }];
+    conditions.push({
+      $or: [{ status: "active" }, { status: { $exists: false } }],
+    });
   }
+
+  if (options.q?.trim()) {
+    const pattern = escapeRegex(options.q.trim());
+    conditions.push({
+      $or: [
+        { name: { $regex: pattern, $options: "i" } },
+        { email: { $regex: pattern, $options: "i" } },
+      ],
+    });
+  }
+
+  const filter: Record<string, unknown> =
+    conditions.length > 1
+      ? { $and: conditions }
+      : conditions.length === 1
+        ? conditions[0]
+        : {};
 
   const skip = (options.page - 1) * options.limit;
 
