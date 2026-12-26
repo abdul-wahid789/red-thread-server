@@ -33,7 +33,6 @@ donationRequestsRouter.get(
 donationRequestsRouter.get(
   "/my",
   requireAuth,
-  requireActiveUser,
   requireRole("donor", "user", "volunteer", "admin"),
   getMyDonationRequestsController
 );
