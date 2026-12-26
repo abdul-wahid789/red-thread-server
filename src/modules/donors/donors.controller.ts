@@ -1,5 +1,8 @@
 import type { NextFunction, Request, Response } from "express";
-import { searchPublicDonors } from "./donors.service.ts";
+import {
+  getDonorProfileDetails,
+  searchPublicDonors,
+} from "./donors.service.ts";
 
 export async function searchDonorsController(
   req: Request,
@@ -32,6 +35,31 @@ export async function searchDonorsController(
     res.status(200).json({
       success: true,
       data: items,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getDonorProfileController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const id =
+      typeof req.query.id === "string" ? req.query.id.trim() : undefined;
+    const email =
+      typeof req.query.email === "string" ? req.query.email.trim() : undefined;
+
+    const data = await getDonorProfileDetails({
+      id: id || undefined,
+      email: email || undefined,
+    });
+
+    res.status(200).json({
+      success: true,
+      data,
     });
   } catch (error) {
     next(error);
