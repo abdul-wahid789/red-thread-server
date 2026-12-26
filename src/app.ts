@@ -4,6 +4,7 @@ import express, { type Express, type Request, type Response } from "express";
 import { connectDB } from "./config/db.ts";
 import dashboardRouter from "./modules/dashboard/dashboard.routes.ts";
 import aiRouter from "./modules/ai/ai.routes.ts";
+import appealsRouter from "./modules/appeals/appeals.routes.ts";
 import contactRouter from "./modules/contact/contact.routes.ts";
 import donationRequestsRouter from "./modules/donation-requests/donation-requests.routes.ts";
 import donorsRouter from "./modules/donors/donors.routes.ts";
@@ -47,6 +48,7 @@ app.use("/api", async (_req, _res, next) => {
 });
 
 app.use("/api/v1/ai", aiRouter);
+app.use("/api/v1/appeals", appealsRouter);
 app.use("/api/v1/contact", contactRouter);
 app.use("/api/v1/dashboard", dashboardRouter);
 app.use("/api/v1/donation-requests", donationRequestsRouter);
